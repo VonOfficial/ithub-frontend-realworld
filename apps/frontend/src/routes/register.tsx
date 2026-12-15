@@ -1,41 +1,101 @@
-import { createFileRoute } from "@tanstack/react-router";
-import apiClient from "#/api/client";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import * as types from "@repo/contract";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import apiClient from "#/api/client";
+import * as types from "@repo/contract";
 
 export const Route = createFileRoute("/register")({
   component: Register,
 });
 
 function Register() {
-  const { register, handleSubmit } = useForm({
+  const { register, formState, handleSubmit } = useForm({
     resolver: zodResolver(types.NewUser),
   });
 
-  const { auth } = Route.useRouteContext();
+  const { setAccessToken } = Route.useRouteContext();
   const navigate = Route.useNavigate();
 
-  const { error, isPending, mutate } = useMutation<types.UserResponse, Error, types.NewUser>({
+  const { error, isPending, mutate } = useMutation<
+    types.UserResponse,
+    types.HTTPValidationError,
+    types.NewUser
+  >({
     mutationFn: apiClient.auth.register,
     onSuccess: (result) => {
-      auth.setUser(result.user);
-      return navigate({ to: "/" });
+      setAccessToken(result.user.token);
+      navigate({ to: "/" });
     },
   });
 
-  return isPending ? (
-    <p>Загрузка...</p>
-  ) : (
-    <form method="post" onSubmit={handleSubmit((data) => mutate(data))}>
-      {error ? <p role="alert">Ошибка: {error.message}</p> : null}
-
-      <input type="text" placeholder="Логин" {...register("username")} />
-      <input type="email" placeholder="Email" {...register("email")} />
-      <input type="password" placeholder="Пароль" {...register("password")} />
-
-      <button type="submit">Войти</button>
-    </form>
+  return (
+    <main className="container page auth-page">
+      <h1>Sign up</h1>
+      <p className="form-intro">
+        <Link to="/login">Have an account?</Link>
+      </p>
+      <form
+        className="entry-form"
+        method="post"
+        onSubmit={handleSubmit((data) => {
+          mutate(data);
+        })}
+      >
+        {error && (
+          <ul className="error-messages" role="alert">
+            <li>
+              {error.detail?.at(0)?.msg ??
+                (error instanceof Error ? error.message : "Unable to sign up.")}
+            </li>
+          </ul>
+        )}
+        <fieldset disabled={isPending}>
+          <label>
+            Username
+            <input
+              type="text"
+              autoComplete="username"
+              aria-invalid={Boolean(formState.errors.username)}
+              {...register("username")}
+            />
+            {formState.errors.username && (
+              <small className="field-error" role="alert">
+                {formState.errors.username.message}
+              </small>
+            )}
+          </label>
+          <label>
+            Email
+            <input
+              type="email"
+              autoComplete="email"
+              aria-invalid={Boolean(formState.errors.email)}
+              {...register("email")}
+            />
+            {formState.errors.email && (
+              <small className="field-error" role="alert">
+                {formState.errors.email.message}
+              </small>
+            )}
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              autoComplete="new-password"
+              aria-invalid={Boolean(formState.errors.password)}
+              {...register("password")}
+            />
+            {formState.errors.password && (
+              <small className="field-error" role="alert">
+                {formState.errors.password.message}
+              </small>
+            )}
+          </label>
+          <button type="submit">{isPending ? "Creating account…" : "Sign up"}</button>
+        </fieldset>
+      </form>
+    </main>
   );
 }

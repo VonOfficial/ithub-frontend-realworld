@@ -1,82 +1,87 @@
-import { zodResolver } from "@hookform/resolvers/zod";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import * as types from "@repo/contract";
 import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import apiClient from "#/api/client";
+import * as types from "@repo/contract";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (search): { redirect?: "/editor" | "/settings" } => ({
-    redirect:
-      search.redirect === "/editor" || search.redirect === "/settings"
-        ? search.redirect
-        : undefined,
-  }),
   component: Login,
 });
 
 function Login() {
-  const {
-    register,
-    formState: { errors },
-    handleSubmit,
-  } = useForm({
+  const { register, formState, handleSubmit } = useForm({
     resolver: zodResolver(types.LoginUser),
   });
 
-  const { auth } = Route.useRouteContext();
-  const { redirect } = Route.useSearch();
+  const { setAccessToken } = Route.useRouteContext();
   const navigate = Route.useNavigate();
 
-  const { error, isPending, mutate } = useMutation<types.UserResponse, Error, types.LoginUser>({
+  const { error, isPending, mutate } = useMutation<
+    types.UserResponse,
+    types.HTTPValidationError,
+    types.LoginUser
+  >({
     mutationFn: apiClient.auth.login,
     onSuccess: (result) => {
-      auth.setUser(result.user);
-      return navigate({ to: redirect ?? "/", replace: true });
+      setAccessToken(result.user.token);
+      navigate({ to: "/" });
     },
   });
 
   return (
-    <form method="post" noValidate onSubmit={handleSubmit((data) => mutate(data))}>
-      {error ? (
-        <p className="error-messages" role="alert">
-          Ошибка: {error.message}
-        </p>
-      ) : null}
-
-      <input
-        type="email"
-        autoComplete="username"
-        placeholder="Email"
-        aria-label="Email"
-        aria-invalid={errors.email ? true : undefined}
-        aria-describedby={errors.email ? "login-email-error" : undefined}
-        {...register("email")}
-      />
-      {errors.email ? (
-        <small id="login-email-error" role="alert">
-          Введите корректный email.
-        </small>
-      ) : null}
-
-      <input
-        type="password"
-        autoComplete="current-password"
-        placeholder="Пароль"
-        aria-label="Пароль"
-        aria-invalid={errors.password ? true : undefined}
-        aria-describedby={errors.password ? "login-password-error" : undefined}
-        {...register("password")}
-      />
-      {errors.password ? (
-        <small id="login-password-error" role="alert">
-          Введите пароль.
-        </small>
-      ) : null}
-
-      <button type="submit" disabled={isPending}>
-        {isPending ? "Загрузка..." : "Войти"}
-      </button>
-    </form>
+    <main className="container page auth-page">
+      <h1>Sign in</h1>
+      <p className="form-intro">
+        <Link to="/register">Need an account?</Link>
+      </p>
+      <form
+        className="entry-form"
+        method="post"
+        onSubmit={handleSubmit((data) => {
+          mutate(data);
+        })}
+      >
+        {error && (
+          <ul className="error-messages" role="alert">
+            <li>
+              {error.detail?.at(0)?.msg ??
+                (error instanceof Error ? error.message : "Unable to sign in.")}
+            </li>
+          </ul>
+        )}
+        <fieldset disabled={isPending}>
+          <label>
+            Email
+            <input
+              type="email"
+              autoComplete="username"
+              aria-invalid={Boolean(formState.errors.email)}
+              {...register("email")}
+            />
+            {formState.errors.email && (
+              <small className="field-error" role="alert">
+                {formState.errors.email.message}
+              </small>
+            )}
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              autoComplete="current-password"
+              aria-invalid={Boolean(formState.errors.password)}
+              {...register("password")}
+            />
+            {formState.errors.password && (
+              <small className="field-error" role="alert">
+                {formState.errors.password.message}
+              </small>
+            )}
+          </label>
+          <button type="submit">{isPending ? "Signing in…" : "Sign in"}</button>
+        </fieldset>
+      </form>
+    </main>
   );
 }
